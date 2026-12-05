@@ -1,0 +1,58 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Organizar arquivos nas pastas
+        run: |
+          set -e
+          mkdir -p Batida/Assets.xcassets/AppIcon.appiconset Batida/Assets.xcassets/Logo.imageset
+          mv -f *.swift Batida/ 2>/dev/null || true
+          cp *Assets.xcassets_Contents.json Batida/Assets.xcassets/Contents.json
+          cp Contents.json Batida/Assets.xcassets/AppIcon.appiconset/Contents.json
+          cp icon-1024.png Batida/Assets.xcassets/AppIcon.appiconset/
+          cp *Logo.imageset_Contents.json Batida/Assets.xcassets/Logo.imageset/Contents.json
+          cp logo.png Batida/Assets.xcassets/Logo.imageset/
+          find Batida -type f
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar projeto Xcode
+        run: xcodegen generate
+
+      - name: Compilar (sem assinatura)
+        run: |
+          xcodebuild build \
+            -project Batida.xcodeproj \
+            -scheme Batida \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | tail -n 40
+
+      - name: Empacotar .ipa
+        run: |
+          APP=$(find build/Build/Products -name "Batida.app" -type d | head -n 1)
+          echo "App: $APP"
+          rm -rf Payload Batida.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Batida.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Batida-ipa
+          path: Batida.ipa
